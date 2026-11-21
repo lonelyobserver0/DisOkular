@@ -6,6 +6,7 @@
 
 #include <optional>
 
+class QBuffer;
 class QPdfBookmarkModel;
 class QPdfDocument;
 class QPdfSearchModel;
@@ -68,6 +69,13 @@ private:
     void showSearchResult(int index);
 
     QPdfDocument *m_doc;
+    // PDFium legge da questa copia in memoria, mai dal file: chi lo riscrive non può
+    // cambiargli i byte sotto i piedi mentre carica o disegna.
+    QBuffer *m_buffer;
+    QByteArray m_data;
+    QTimer *m_retryTimer;        // il PDF è ancora in scrittura: si riprova
+    QString m_retryFile;
+    int m_retries = 0;
     QPdfView *m_view;
     QPdfSearchModel *m_search;
     QPdfBookmarkModel *m_bookmarks;

@@ -1,5 +1,8 @@
 #include "PdfView.h"
 
+#include <QBuffer>
+#include <QFile>
+#include <QFileInfo>
 #include <QPainter>
 #include <QPdfBookmarkModel>
 #include <QVariantAnimation>
@@ -16,6 +19,8 @@
 static constexpr qreal ZoomStep = 1.2;
 static constexpr qreal ZoomMin = 0.1;
 static constexpr qreal ZoomMax = 10.0;
+static constexpr int RetryIntervalMs = 300;
+static constexpr int MaxRetries = 20;          // 6 secondi: oltre, si carica comunque
 
 static_assert(DocumentView::OutlinePageRole == int(QPdfBookmarkModel::Role::Page),
               "il delegato dell'indice legge la pagina da OutlinePageRole");
@@ -24,11 +29,16 @@ PdfView::PdfView(const QString &path, QWidget *parent)
     : DocumentView(path, parent)
     , m_layout(new QVBoxLayout(this))
     , m_doc(new QPdfDocument(this))
+    , m_buffer(new QBuffer(this))
+    , m_retryTimer(new QTimer(this))
     , m_view(new QPdfView(this))
     , m_search(new QPdfSearchModel(this))
     , m_bookmarks(new QPdfBookmarkModel(this))
 {
     m_layout->setContentsMargins(0, 0, 0, 0);
+    m_retryTimer->setSingleShot(true);
+    m_retryTimer->setInterval(RetryIntervalMs);
+    connect(m_retryTimer, &QTimer::timeout, this, [this] { loadPdf(m_retryFile); });
     m_layout->addWidget(m_view);
 
     m_view->setDocument(m_doc);
@@ -64,9 +74,42 @@ bool PdfView::loadPdf(const QString &file)
     const int page = currentPage();
     const int vscroll = m_view->verticalScrollBar()->value();
     const int hscroll = m_view->horizontalScrollBar()->value();
+    m_retryTimer->stop();
 
+    QFile f(file);
+    if (!f.open(QIODevice::ReadOnly)) {
+        m_error = tr("File non trovato");
+        emit statusChanged();
+        return false;
+    }
+    QByteArray data = f.readAll();
+
+    // Un programma che riscrive il PDF (pdflatex, un export) può essere a metà: con
+    // QPdfDocument::load(percorso) PDFium leggeva il file mentre cambiava e andava in
+    // asserzione (SIGTRAP in checkPageComplete). Un PDF completo inizia con %PDF- e si chiude
+    // con %%EOF; se intanto il file è cresciuto, la scrittura non è finita.
+    const bool complete = data.startsWith("%PDF-") && data.right(1024).contains("%%EOF")
+                          && QFileInfo(file).size() == data.size();
+    if (!complete && reloading && m_retries < MaxRetries) {
+        // Si tiene il documento vecchio e si riprova fra poco.
+        ++m_retries;
+        m_retryFile = file;
+        m_retryTimer->start();
+        emit notice(tr("Il PDF è in fase di scrittura, attendo che sia completo…"));
+        return true;
+    }
+    if (m_retries > 0)
+        emit notice(QString());   // via l'avviso "in fase di scrittura"
+    m_retries = 0;
+
+    // L'ordine conta: il documento va chiuso prima di cambiare i byte che sta usando.
     m_doc->close();
-    const QPdfDocument::Error err = m_doc->load(file);
+    m_buffer->close();
+    m_data = std::move(data);
+    m_buffer->setBuffer(&m_data);
+    m_buffer->open(QIODevice::ReadOnly);
+    m_doc->load(m_buffer);
+    const QPdfDocument::Error err = m_doc->error();
     if (err != QPdfDocument::Error::None) {
         switch (err) {
         case QPdfDocument::Error::FileNotFound:        m_error = tr("File non trovato"); break;
