@@ -1,12 +1,15 @@
+#include "Language.h"
 #include "MainWindow.h"
 #include "MarkdownView.h"
 #include "SingleInstance.h"
+#include "Theme.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QIcon>
 #include <QJsonArray>
+#include <QProcess>
 
 static QString absolute(const QString &path)
 {
@@ -22,23 +25,26 @@ int main(int argc, char *argv[])
     QApplication::setApplicationVersion(QStringLiteral("0.1"));
     // Su Wayland diventa l'app_id: il compositore trova così disokular.desktop e la sua icona.
     QGuiApplication::setDesktopFileName(QStringLiteral("disokular"));
+    // Prima di qualsiasi testo, compreso l'aiuto della riga di comando.
+    Language::install();
+    Theme::instance()->init();
     QApplication::setWindowIcon(QIcon::fromTheme(QStringLiteral("disokular"), QIcon(QStringLiteral(":/icons/disokular.svg"))));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral(
+    parser.setApplicationDescription(QCoreApplication::translate("main",
         "Lettore di documenti PDF, Markdown e LaTeX.\n\n"
         "Ricerca in avanti SyncTeX (dall'editor al PDF):\n"
         "  disokular --forward RIGA[:COLONNA] sorgente.tex [principale.tex|.pdf]"));
     parser.addHelpOption();
     parser.addVersionOption();
     QCommandLineOption forward(QStringLiteral("forward"),
-                               QStringLiteral("Mostra nel PDF la riga RIGA[:COLONNA] del primo file."),
-                               QStringLiteral("riga[:colonna]"));
+                               QCoreApplication::translate("main", "Mostra nel PDF la riga RIGA[:COLONNA] del primo file."),
+                               QCoreApplication::translate("main", "riga[:colonna]"));
     QCommandLineOption newInstance(QStringLiteral("new-instance"),
-                                   QStringLiteral("Apri una finestra nuova invece di usare quella già aperta."));
+                                   QCoreApplication::translate("main", "Apri una finestra nuova invece di usare quella già aperta."));
     parser.addOption(forward);
     parser.addOption(newInstance);
-    parser.addPositionalArgument(QStringLiteral("file"), QStringLiteral("Documenti da aprire"), QStringLiteral("[file...]"));
+    parser.addPositionalArgument(QStringLiteral("file"), QCoreApplication::translate("main", "Documenti da aprire"), QStringLiteral("[file...]"));
     parser.process(app);
 
     // I percorsi vanno resi assoluti qui: l'istanza che li riceve ha un'altra cartella corrente.
@@ -75,5 +81,13 @@ int main(int argc, char *argv[])
     w.show();
     w.handleRequest(request);
 
-    return app.exec();
+    const int rc = app.exec();
+
+    // Cambio di lingua: si riparte con gli stessi documenti. Il socket va liberato prima,
+    // altrimenti la nuova istanza consegnerebbe i file a questa, che sta chiudendo.
+    if (w.restartRequested()) {
+        instance.close();
+        QProcess::startDetached(QApplication::applicationFilePath(), w.openFiles());
+    }
+    return rc;
 }

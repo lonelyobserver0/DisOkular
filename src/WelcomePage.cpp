@@ -2,6 +2,7 @@
 
 #include "DocumentView.h"
 #include "History.h"
+#include "Theme.h"
 
 #include <QApplication>
 #include <QDesktopServices>
@@ -52,7 +53,7 @@ QString relativeTime(const QDateTime &when)
         return WelcomePage::tr("ieri alle %1").arg(when.toString(u"HH:mm"_s));
     if (days < 7)
         return WelcomePage::tr("%n giorni fa", "", int(days));
-    return QLocale(QLocale::Italian).toString(when.date(), u"d MMMM yyyy"_s);
+    return QLocale().toString(when.date(), QLocale::LongFormat);
 }
 
 struct Badge {
@@ -140,7 +141,7 @@ public:
         const QRect nameRect(textLeft, top, r.right() - textLeft - whenWidth, lineH);
         QString name = fi.fileName();
         if (!exists)
-            name += tr(" · non trovato");
+            name += WelcomePage::tr(" · non trovato");
         p->drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter,
                     QFontMetrics(nameFont).elidedText(name, Qt::ElideRight, nameRect.width()));
 
@@ -158,8 +159,6 @@ public:
         p->restore();
     }
 
-private:
-    static QString tr(const char *s) { return WelcomePage::tr(s); }
 };
 
 } // namespace
@@ -203,7 +202,8 @@ WelcomePage::WelcomePage(History *history, QWidget *parent)
     subtitle->setFont(subFont);
     subtitle->setForegroundRole(QPalette::PlaceholderText);
 
-    auto *open = new QPushButton(QIcon::fromTheme("document-open"), tr("Apri documento…"), column);
+    auto *open = new QPushButton(tr("Apri documento…"), column);
+    Theme::instance()->setIcon(open, u"folder-open"_s);
     open->setDefault(true);
     open->setToolTip(QKeySequence(QKeySequence::Open).toString(QKeySequence::NativeText));
     connect(open, &QPushButton::clicked, this, &WelcomePage::openDialogRequested);
@@ -343,12 +343,12 @@ void WelcomePage::showContextMenu(const QPoint &pos)
     const bool exists = index.data(ExistsRole).toBool();
 
     QMenu menu(this);
-    QAction *open = menu.addAction(QIcon::fromTheme("document-open"), tr("Apri"));
+    QAction *open = menu.addAction(Theme::instance()->icon(u"folder-open"_s), tr("Apri"));
     open->setEnabled(exists);
-    QAction *folder = menu.addAction(QIcon::fromTheme("folder-open"), tr("Apri la cartella"));
+    QAction *folder = menu.addAction(Theme::instance()->icon(u"folder"_s), tr("Apri la cartella"));
     folder->setEnabled(QFileInfo(path).absoluteDir().exists());
     menu.addSeparator();
-    QAction *remove = menu.addAction(QIcon::fromTheme("edit-delete"), tr("Rimuovi dalla cronologia"));
+    QAction *remove = menu.addAction(Theme::instance()->icon(u"trash-2"_s), tr("Rimuovi dalla cronologia"));
 
     QAction *chosen = menu.exec(m_list->viewport()->mapToGlobal(pos));
     if (chosen == open)

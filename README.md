@@ -6,7 +6,7 @@ written in C++17 with Qt 6.
 LaTeX sources are compiled in the background and displayed as PDF, with SyncTeX in both
 directions and automatic bibliography generation. Markdown is rendered with full CSS, code
 highlighting and math, and understands Obsidian vaults (wikilinks, embeds, callouts,
-front matter). The user interface is in Italian.
+front matter). The user interface is available in English and Italian.
 
 ![Markdown rendering](docs/screenshots/markdown.png)
 
@@ -61,6 +61,15 @@ front matter). The user interface is in Italian.
 - Welcome page with the history of opened documents (filterable, with relative dates)
 - Single instance: opening a file from the command line, or a forward search triggered by
   your editor, goes to the running window
+- Themes (**View → Theme**): **pywal** follows your desktop colours from
+  `~/.cache/wal/colors.json` and updates live when pywal regenerates them; plus hand-tuned
+  **dark** and **light** themes, and **system** (plain Qt Fusion). Pywal is the default when
+  its colours file exists
+- English and Italian interface. The language is picked automatically from the system
+  languages (Italian if it comes before English, otherwise English) and can be changed in
+  **Settings → Language**; DisOkular offers to restart and reopens the open documents
+- Bundled icon set (Lucide), recoloured to match the theme, so the UI does not depend on a
+  system icon theme
 
 ![PDF with outline panel](docs/screenshots/pdf-outline.png)
 
@@ -72,6 +81,7 @@ front matter). The user interface is in Italian.
 |---|---|---|
 | Qt ≥ 6.8: Widgets, Network | UI, single-instance socket | `qt6-base` |
 | Qt SVG | SVG images | `qt6-svg` |
+| Qt Linguist tools (build only) | Compiling the English translation | `qt6-tools` |
 | Qt image format plugins (optional) | WebP, TIFF, TGA, ICNS… | `qt6-imageformats` |
 | Qt PDF, Qt WebEngine | PDF rendering, Markdown view | `qt6-webengine` |
 | md4c (with md4c-html) | Markdown → HTML | `md4c` |
@@ -82,8 +92,9 @@ At runtime, LaTeX documents also need a TeX distribution (`pdflatex`, `bibtex`),
 `texlive-basic texlive-latex texlive-latexrecommended`. For biblatex documents you also
 need `biber` and `texlive-bibtexextra`.
 
-highlight.js 11.11.1 and KaTeX 0.16.22 are vendored in `third_party/` and compiled into the
-binary as Qt resources, so no network access is needed at runtime.
+highlight.js 11.11.1, KaTeX 0.16.22 and a subset of Lucide 0.460.0 icons are vendored in
+`third_party/` and compiled into the binary as Qt resources, so no network access is needed
+at runtime.
 
 ### Quick install
 
@@ -190,14 +201,21 @@ src/
   MarkdownView         QWebEngineView page, links, outline from headings
   MarkdownRenderer     md4c → HTML, front matter, wikilinks and embeds
   ImageView            raster, animated and SVG images: zoom, pan, checkerboard
+  Theme                palettes (pywal, dark, light, system), style sheet, recoloured icons
+  Language             interface language: automatic choice, translators
   SyncTex              libsynctex wrapper
   OutlinePanel         bookmarks/headings tree shared by all formats
   WelcomePage, History welcome page and document history
   SingleInstance       QLocalServer-based single instance
 install.sh             build + install / uninstall helper
+i18n/                  English translation (source strings are Italian)
 resources/             Markdown stylesheet and script, desktop entry, application icon
-third_party/           highlight.js and KaTeX (with their licences)
+third_party/           highlight.js, KaTeX and Lucide icons (with their licences)
 ```
+
+Source strings in the code are Italian; `i18n/disokular_en.ts` holds the English translation.
+After changing user-visible text, run `cmake --build build --target update_translations` and
+translate the new entries (Qt Linguist or any editor).
 
 Adding a format means subclassing `DocumentView`; the main window and the outline panel
 don't know which format they are showing.
@@ -208,7 +226,6 @@ don't know which format they are showing.
 - The biber/biblatex path is implemented but has not been tested yet.
 - Embedding a whole note (`![[Note]]`) renders a link, not the note's content. Mermaid
   diagrams are not supported.
-- The user interface is in Italian only.
 
 ## Licence
 
@@ -225,6 +242,7 @@ See the [GNU General Public License](LICENSE) for more details.
 SPDX-License-Identifier: `GPL-3.0-or-later`
 
 Third-party code keeps its own licence: highlight.js (BSD-3-Clause,
-`third_party/highlight/LICENSE`) and KaTeX (MIT, `third_party/katex/LICENSE`). Both are
+`third_party/highlight/LICENSE`), KaTeX (MIT, `third_party/katex/LICENSE`) and Lucide icons
+(ISC, `third_party/lucide/LICENSE`). All three are
 compatible with the GPLv3, as are the libraries DisOkular links against: Qt (LGPLv3),
 md4c (MIT) and libsynctex (MIT-style).

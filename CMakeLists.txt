@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Pdf PdfWidgets WebEngineWidgets Network Svg)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Pdf PdfWidgets WebEngineWidgets Network Svg LinguistTools)
 find_package(md4c REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SYNCTEX REQUIRED IMPORTED_TARGET synctex)
@@ -26,6 +26,8 @@ qt_add_executable(disokular
     src/History.h         src/History.cpp
     src/WelcomePage.h     src/WelcomePage.cpp
     src/ImageView.h       src/ImageView.cpp
+    src/Theme.h           src/Theme.cpp
+    src/Language.h        src/Language.cpp
     src/LatexView.h       src/LatexView.cpp
 )
 
@@ -34,6 +36,22 @@ qt_add_resources(disokular "markdown"
     PREFIX "/md"
     BASE resources
     FILES resources/markdown.css resources/markdown.js
+)
+# Traduzioni: i testi del sorgente sono in italiano, l'inglese è in i18n/disokular_en.ts.
+# `cmake --build build --target update_translations` aggiorna il .ts con i testi nuovi;
+# il .qm compilato finisce nell'eseguibile in :/i18n/.
+qt_add_translations(disokular
+    TS_FILES i18n/disokular_en.ts
+    RESOURCE_PREFIX /i18n
+    LUPDATE_OPTIONS -no-obsolete -locations none -source-language it
+)
+
+# Icone dell'interfaccia (Lucide, ISC): ricolorate al volo con i colori del tema.
+file(GLOB LUCIDE_ICONS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} third_party/lucide/icons/*.svg)
+qt_add_resources(disokular "lucide"
+    PREFIX "/lucide"
+    BASE third_party/lucide/icons
+    FILES ${LUCIDE_ICONS}
 )
 # Icona della finestra, quando il tema non ne fornisce una.
 qt_add_resources(disokular "icons"

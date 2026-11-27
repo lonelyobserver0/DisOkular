@@ -2,6 +2,7 @@
 
 #include <md4c-html.h>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
@@ -125,7 +126,8 @@ QString MarkdownRenderer::renderFrontMatter(const QString &yaml) const
 
     if (rows.isEmpty())
         return {};
-    return u"<details class=\"frontmatter\"><summary>Proprietà</summary><table>%1</table></details>\n"_s.arg(rows);
+    return u"<details class=\"frontmatter\"><summary>%1</summary><table>%2</table></details>\n"_s
+        .arg(QCoreApplication::translate("MarkdownRenderer", "Proprietà").toHtmlEscaped(), rows);
 }
 
 QString MarkdownRenderer::expandEmbeds(const QString &markdown) const
@@ -205,7 +207,8 @@ QString MarkdownRenderer::expandWikiLinks(const QString &html) const
         }
 
         if (url.isEmpty())
-            out += u"<span class=\"wikilink missing\" title=\"Nota non ancora scritta\">%1</span>"_s.arg(label);
+            out += u"<span class=\"wikilink missing\" title=\"%1\">%2</span>"_s
+                       .arg(QCoreApplication::translate("MarkdownRenderer", "Nota non ancora scritta").toHtmlEscaped(), label);
         else
             out += u"<a class=\"wikilink\" href=\"%1\">%2</a>"_s.arg(url.toHtmlEscaped(), label);
     }

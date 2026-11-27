@@ -34,6 +34,10 @@ public:
     // SyncTeX in avanti: `main` è il documento principale (.tex o .pdf), se noto.
     void forwardSearch(const QString &file, int line, int column, const QString &main);
 
+    // Riavvio chiesto (cambio di lingua): main() lo esegue a finestra chiusa.
+    bool restartRequested() const { return m_restartRequested; }
+    QStringList openFiles() const;
+
 protected:
     void closeEvent(QCloseEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -46,6 +50,7 @@ private:
     void reloadCurrent();
     void toggleFullScreen();
     void chooseEditor();
+    void chooseLanguage(int choice);
     void showFindBar();
     void findNext(bool backward);
     void rebuildRecentMenu();
@@ -59,6 +64,7 @@ private:
     QTabWidget *m_tabs;
     OutlinePanel *m_outline;
     QDockWidget *m_outlineDock;
+    bool m_restartRequested = false;
     bool m_outlineWanted = true;   // scelta dell'utente, indipendente dalla pagina iniziale
     QToolBar *m_findBar;
     QLineEdit *m_findEdit;

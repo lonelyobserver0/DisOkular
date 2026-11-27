@@ -19,6 +19,7 @@ public:
     static bool sendToRunning(const QJsonObject &request);
 
     bool listen();
+    void close() { m_server.close(); }
 
 signals:
     void requestReceived(const QJsonObject &request);

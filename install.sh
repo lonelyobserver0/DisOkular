@@ -203,7 +203,7 @@ if [[ $check_deps -eq 1 ]]; then
     fi
     if [[ ${#missing[@]} -gt 0 ]]; then
         printf '  mancante: %s\n' "${missing[@]}" >&2
-        die "installa le dipendenze mancanti (su Arch: sudo pacman -S --needed cmake ninja gcc pkgconf qt6-base qt6-webengine md4c libsynctex)"
+        die "installa le dipendenze mancanti (su Arch: sudo pacman -S --needed cmake ninja gcc pkgconf qt6-base qt6-webengine qt6-svg qt6-tools md4c libsynctex)"
     fi
     # Qt 6 (Widgets, Pdf, WebEngine) lo verifica CMake, con un messaggio più preciso.
 

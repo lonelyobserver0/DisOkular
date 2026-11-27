@@ -37,7 +37,10 @@ public:
 
         const bool selected = opt.state & QStyle::State_Selected;
         const QPalette::ColorGroup group = opt.state & QStyle::State_Enabled ? QPalette::Normal : QPalette::Disabled;
-        QColor text = opt.palette.color(group, selected ? QPalette::HighlightedText : QPalette::Text);
+        // Con i temi dell'app la selezione è tenue e il testo resta del suo colore;
+        // senza foglio di stile ("Sistema") è piena e vuole il colore di contrasto.
+        const bool strongSelection = qApp->styleSheet().isEmpty();
+        QColor text = opt.palette.color(group, selected && strongSelection ? QPalette::HighlightedText : QPalette::Text);
         QColor muted = text;
         muted.setAlphaF(0.55);
 

@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QFileInfo>
+#include "Theme.h"
 #include <QImageReader>
 #include <QLocale>
 #include <QMenu>
@@ -413,18 +414,18 @@ void ImageView::togglePlay()
 void ImageView::showContextMenu(const QPoint &pos)
 {
     QMenu menu(this);
-    menu.addAction(QIcon::fromTheme("edit-copy"), tr("Copia immagine"), this, [this] {
+    menu.addAction(Theme::instance()->icon(u"copy"_s), tr("Copia immagine"), this, [this] {
         QApplication::clipboard()->setImage(m_canvas->currentImage());
         emit notice(tr("Immagine copiata negli appunti"));
     });
     menu.addSeparator();
-    QAction *fit = menu.addAction(QIcon::fromTheme("zoom-fit-best"), tr("Adatta alla finestra"), this, &ImageView::fitWidth);
+    QAction *fit = menu.addAction(Theme::instance()->icon(u"move-horizontal"_s), tr("Adatta alla finestra"), this, &ImageView::fitWidth);
     fit->setEnabled(!m_canvas->isFit());
-    menu.addAction(QIcon::fromTheme("zoom-original"), tr("Dimensione reale"), this, &ImageView::zoomReset);
+    menu.addAction(Theme::instance()->icon(u"ratio"_s), tr("Dimensione reale"), this, &ImageView::zoomReset);
     if (m_movie) {
         menu.addSeparator();
         const bool running = m_movie->state() == QMovie::Running;
-        menu.addAction(QIcon::fromTheme(running ? "media-playback-pause" : "media-playback-start"),
+        menu.addAction(Theme::instance()->icon(running ? u"pause"_s : u"play"_s),
                        running ? tr("Pausa (Spazio)") : tr("Riproduci (Spazio)"), this, &ImageView::togglePlay);
     }
     menu.exec(m_canvas->viewport()->mapToGlobal(pos));
@@ -434,7 +435,7 @@ QString ImageView::statusText() const
 {
     if (!m_error.isEmpty())
         return m_error;
-    const QLocale locale(QLocale::Italian);
+    const QLocale locale;   // quella della lingua scelta (Language::install)
     QString s = u"%1 · %2×%3 · %4 · zoom %5%"_s
                     .arg(m_format)
                     .arg(m_size.width())

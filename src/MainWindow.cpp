@@ -4,13 +4,16 @@
 #include "MarkdownView.h"
 #include "History.h"
 #include "ImageView.h"
+#include "Language.h"
 #include "OutlinePanel.h"
+#include "Theme.h"
 #include "WelcomePage.h"
 #include "PdfView.h"
 
 #include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QActionGroup>
 #include <QDockWidget>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -20,6 +23,7 @@
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QMimeData>
 #include <QSettings>
 #include <QSpinBox>
@@ -98,32 +102,40 @@ MainWindow::~MainWindow()
 
 void MainWindow::createActions()
 {
+    // Icone del set incluso (Lucide): non dipendono dal tema di icone del sistema.
+    // Il suggerimento mostra anche la scorciatoia, utile con la barra a sole icone.
     auto add = [this](QMenu *menu, const QString &text, const char *icon,
                       QKeySequence key, auto slot) {
-        auto *a = menu->addAction(QIcon::fromTheme(QLatin1String(icon)), text);
+        auto *a = menu->addAction(text);
+        if (icon)
+            Theme::instance()->setIcon(a, QLatin1String(icon));
         a->setShortcut(key);
+        QString tip = QString(text).remove(u'&').remove(u'…');
+        if (!key.isEmpty())
+            tip += u"  ("_s + key.toString(QKeySequence::NativeText) + u')';
+        a->setToolTip(tip);
         connect(a, &QAction::triggered, this, slot);
         return a;
     };
 
     // File
     QMenu *file = menuBar()->addMenu(tr("&File"));
-    QAction *open = add(file, tr("&Apri…"), "document-open", QKeySequence::Open, &MainWindow::openDialog);
-    m_recentMenu = file->addMenu(QIcon::fromTheme("document-open-recent"), tr("Apri &recenti"));
+    QAction *open = add(file, tr("&Apri…"), "folder-open", QKeySequence::Open, &MainWindow::openDialog);
+    m_recentMenu = file->addMenu(Theme::instance()->icon(u"history"_s), tr("Apri &recenti"));
     file->addSeparator();
-    QAction *reload = add(file, tr("&Ricarica"), "view-refresh", QKeySequence::Refresh, &MainWindow::reloadCurrent);
-    QAction *close = add(file, tr("&Chiudi"), "document-close", QKeySequence::Close,
+    QAction *reload = add(file, tr("&Ricarica"), "refresh-cw", QKeySequence::Refresh, &MainWindow::reloadCurrent);
+    QAction *close = add(file, tr("&Chiudi"), "x", QKeySequence::Close,
                          [this] { closeTab(m_tabs->currentIndex()); });
     file->addSeparator();
-    add(file, tr("&Esci"), "application-exit", QKeySequence::Quit, &QWidget::close);
+    add(file, tr("&Esci"), "log-out", QKeySequence::Quit, &QWidget::close);
 
     // Visualizza
     QMenu *view = menuBar()->addMenu(tr("&Visualizza"));
     QAction *zin = add(view, tr("Ingrandisci"), "zoom-in", QKeySequence::ZoomIn, [this] { current()->zoomIn(); });
     QAction *zout = add(view, tr("Riduci"), "zoom-out", QKeySequence::ZoomOut, [this] { current()->zoomOut(); });
-    QAction *zreset = add(view, tr("Dimensione reale"), "zoom-original", QKeySequence(Qt::CTRL | Qt::Key_0),
+    QAction *zreset = add(view, tr("Dimensione reale"), "ratio", QKeySequence(Qt::CTRL | Qt::Key_0),
                           [this] { current()->zoomReset(); });
-    QAction *zfit = add(view, tr("Adatta alla larghezza"), "zoom-fit-width", QKeySequence(Qt::CTRL | Qt::Key_9),
+    QAction *zfit = add(view, tr("Adatta alla larghezza"), "move-horizontal", QKeySequence(Qt::CTRL | Qt::Key_9),
                         [this] { current()->fitWidth(); });
     view->addSeparator();
     QAction *outline = m_outlineDock->toggleViewAction();
@@ -135,27 +147,67 @@ void MainWindow::createActions()
             m_outlineWanted = false;
     });
     outline->setText(tr("Pannello indice"));
-    outline->setIcon(QIcon::fromTheme("view-table-of-contents-ltr"));
+    Theme::instance()->setIcon(outline, u"panel-left"_s);
     outline->setShortcut(Qt::Key_F7);
+    outline->setToolTip(tr("Pannello indice  (F7)"));
     view->addAction(outline);
-    add(view, tr("Schermo intero"), "view-fullscreen", QKeySequence::FullScreen, &MainWindow::toggleFullScreen);
+    add(view, tr("Schermo intero"), "maximize", QKeySequence::FullScreen, &MainWindow::toggleFullScreen);
+
+    // Tema: pywal segue i colori del desktop e si aggiorna quando cambiano.
+    view->addSeparator();
+    QMenu *themeMenu = view->addMenu(Theme::instance()->icon(u"palette"_s), tr("&Tema"));
+    auto *themeGroup = new QActionGroup(this);
+    const QList<QPair<QString, Theme::Mode>> themes = {
+        {tr("Colori del desktop (pywal)"), Theme::Mode::Pywal},
+        {tr("Scuro (senza pywal)"), Theme::Mode::Dark},
+        {tr("Chiaro (senza pywal)"), Theme::Mode::Light},
+        {tr("Sistema"), Theme::Mode::System},
+    };
+    for (const auto &[label, mode] : themes) {
+        QAction *a = themeMenu->addAction(label);
+        a->setCheckable(true);
+        a->setChecked(Theme::instance()->mode() == mode);
+        if (mode == Theme::Mode::Pywal && !Theme::pywalAvailable()) {
+            a->setEnabled(false);
+            a->setToolTip(tr("Nessun ~/.cache/wal/colors.json: pywal non è in uso"));
+        }
+        themeGroup->addAction(a);
+        connect(a, &QAction::triggered, this, [mode] { Theme::instance()->setMode(mode); });
+    }
 
     // Vai
     QMenu *go = menuBar()->addMenu(tr("&Vai"));
-    QAction *prev = add(go, tr("Pagina precedente"), "go-previous", QKeySequence(Qt::Key_PageUp | Qt::CTRL),
+    QAction *prev = add(go, tr("Pagina precedente"), "chevron-up", QKeySequence(Qt::Key_PageUp | Qt::CTRL),
                         [this] { current()->goToPage(current()->currentPage() - 1); });
-    QAction *next = add(go, tr("Pagina successiva"), "go-next", QKeySequence(Qt::Key_PageDown | Qt::CTRL),
+    QAction *next = add(go, tr("Pagina successiva"), "chevron-down", QKeySequence(Qt::Key_PageDown | Qt::CTRL),
                         [this] { current()->goToPage(current()->currentPage() + 1); });
-    QAction *first = add(go, tr("Prima pagina"), "go-first", QKeySequence(Qt::CTRL | Qt::Key_Home),
+    QAction *first = add(go, tr("Prima pagina"), "chevrons-up", QKeySequence(Qt::CTRL | Qt::Key_Home),
                          [this] { current()->goToPage(0); });
-    QAction *last = add(go, tr("Ultima pagina"), "go-last", QKeySequence(Qt::CTRL | Qt::Key_End),
+    QAction *last = add(go, tr("Ultima pagina"), "chevrons-down", QKeySequence(Qt::CTRL | Qt::Key_End),
                         [this] { current()->goToPage(current()->pageCount() - 1); });
     go->addSeparator();
-    QAction *find = add(go, tr("&Trova…"), "edit-find", QKeySequence::Find, &MainWindow::showFindBar);
+    QAction *find = add(go, tr("&Trova…"), "search", QKeySequence::Find, &MainWindow::showFindBar);
 
     // Impostazioni
     QMenu *settings = menuBar()->addMenu(tr("&Impostazioni"));
-    add(settings, tr("Editor per SyncTeX…"), "document-edit", QKeySequence(), &MainWindow::chooseEditor);
+    add(settings, tr("Editor per SyncTeX…"), "square-pen", QKeySequence(), &MainWindow::chooseEditor);
+
+    // Lingua: i nomi delle lingue restano nella loro lingua, così si ritrovano sempre.
+    QMenu *langMenu = settings->addMenu(tr("&Lingua"));
+    auto *langGroup = new QActionGroup(this);
+    const QString autoLang = Language::code(Language::Choice::Automatic) == u"it" ? u"italiano"_s : u"English"_s;
+    const QList<QPair<QString, Language::Choice>> langs = {
+        {tr("Automatica (%1)").arg(autoLang), Language::Choice::Automatic},
+        {u"Italiano"_s, Language::Choice::Italian},
+        {u"English"_s, Language::Choice::English},
+    };
+    for (const auto &[label, choice] : langs) {
+        QAction *a = langMenu->addAction(label);
+        a->setCheckable(true);
+        a->setChecked(Language::saved() == choice);
+        langGroup->addAction(a);
+        connect(a, &QAction::triggered, this, [this, choice] { chooseLanguage(int(choice)); });
+    }
 
     m_docActions = {reload, close, zin, zout, zreset, find};
     m_findAction = find;
@@ -165,6 +217,8 @@ void MainWindow::createActions()
     QToolBar *tb = addToolBar(tr("Principale"));
     tb->setObjectName("mainToolBar");
     tb->setMovable(false);
+    tb->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    tb->setIconSize(QSize(18, 18));
     tb->addAction(outline);
     tb->addAction(open);
     tb->addSeparator();
@@ -181,7 +235,10 @@ void MainWindow::createActions()
     tb->addAction(zout);
     tb->addAction(zin);
     tb->addAction(zfit);
-    tb->addSeparator();
+    // La ricerca va all'estremità destra, dove la si cerca d'istinto.
+    auto *spacer = new QWidget(this);
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    tb->addWidget(spacer);
     tb->addAction(find);
     connect(m_pageSpin, &QSpinBox::valueChanged, this, [this](int v) {
         if (current())
@@ -197,9 +254,11 @@ void MainWindow::createActions()
     m_findEdit->setPlaceholderText(tr("Cerca nel documento (Invio: successivo, Maiusc+Invio: precedente)"));
     m_findEdit->setClearButtonEnabled(true);
     m_findBar->addWidget(m_findEdit);
-    m_findBar->addAction(QIcon::fromTheme("go-up"), tr("Precedente"), this, [this] { findNext(true); });
-    m_findBar->addAction(QIcon::fromTheme("go-down"), tr("Successivo"), this, [this] { findNext(false); });
-    QAction *hideFind = m_findBar->addAction(QIcon::fromTheme("window-close"), tr("Chiudi"));
+    m_findBar->setIconSize(QSize(16, 16));
+    Theme::instance()->setIcon(m_findBar->addAction(tr("Precedente  (Maiusc+Invio)"), this, [this] { findNext(true); }), u"chevron-up"_s);
+    Theme::instance()->setIcon(m_findBar->addAction(tr("Successivo  (Invio)"), this, [this] { findNext(false); }), u"chevron-down"_s);
+    QAction *hideFind = m_findBar->addAction(tr("Chiudi  (Esc)"));
+    Theme::instance()->setIcon(hideFind, u"x"_s);
     hideFind->setShortcut(Qt::Key_Escape);
     hideFind->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     connect(hideFind, &QAction::triggered, m_findBar, &QWidget::hide);
@@ -322,6 +381,37 @@ void MainWindow::forwardSearch(const QString &file, int line, int column, const 
         target->forwardSearch(file, line, column);
     else
         statusBar()->showMessage(tr("SyncTeX: nessun documento LaTeX per %1").arg(QFileInfo(file).fileName()), 5000);
+}
+
+void MainWindow::chooseLanguage(int choice)
+{
+    const auto c = Language::Choice(choice);
+    const QString before = Language::code(Language::saved());
+    Language::save(c);
+    if (Language::code(c) == before)
+        return;   // es. da "Italiano" ad "Automatica" su un sistema italiano: niente da cambiare
+
+    // I testi dell'interfaccia si costruiscono all'avvio: la nuova lingua vale dal riavvio.
+    QMessageBox box(QMessageBox::Question, tr("Lingua"),
+                    tr("La nuova lingua verrà usata al prossimo avvio.\nRiavviare ora? I documenti aperti verranno riaperti."),
+                    QMessageBox::NoButton, this);
+    QPushButton *now = box.addButton(tr("Riavvia ora"), QMessageBox::AcceptRole);
+    box.addButton(tr("Più tardi"), QMessageBox::RejectRole);
+    box.setDefaultButton(now);
+    box.exec();
+    if (box.clickedButton() == now) {
+        m_restartRequested = true;
+        close();
+    }
+}
+
+QStringList MainWindow::openFiles() const
+{
+    QStringList files;
+    for (int i = 0; i < m_tabs->count(); ++i)
+        if (auto *v = qobject_cast<DocumentView *>(m_tabs->widget(i)))
+            files << v->path();
+    return files;
 }
 
 void MainWindow::chooseEditor()
